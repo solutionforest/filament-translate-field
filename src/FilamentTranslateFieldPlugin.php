@@ -5,6 +5,7 @@ namespace SolutionForest\FilamentTranslateField;
 use Closure;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
+use RuntimeException;
 
 class FilamentTranslateFieldPlugin implements Plugin
 {
@@ -32,13 +33,22 @@ class FilamentTranslateFieldPlugin implements Plugin
 
     public static function make(): static
     {
-        return app(static::class);
+        $plugin = app(static::class);
+
+        if (! $plugin instanceof static) {
+            throw new RuntimeException(static::class . ' could not be resolved from the container.');
+        }
+
+        return $plugin;
     }
 
     public static function get(): static
     {
-        /** @var static $plugin */
-        $plugin = filament(app(static::class)->getId());
+        $plugin = filament(static::make()->getId());
+
+        if (! $plugin instanceof static) {
+            throw new RuntimeException('The [filament-translate-field] plugin is not registered on the current panel.');
+        }
 
         return $plugin;
     }
@@ -48,7 +58,7 @@ class FilamentTranslateFieldPlugin implements Plugin
      */
     public function defaultLocales(?array $defaultLocales = null): static
     {
-        $this->defaultLocales = $defaultLocales;
+        $this->defaultLocales = $defaultLocales ?? [];
 
         return $this;
     }
@@ -75,9 +85,16 @@ class FilamentTranslateFieldPlugin implements Plugin
         $label = null;
 
         if ($callback = $this->getLocaleLabelUsing) {
-            $label = $callback($locale, $displayLocale);
+            $resolved = $callback($locale, $displayLocale);
+            $label = is_string($resolved) ? $resolved : null;
         }
 
-        return $label ?? (locale_get_display_name($locale, $displayLocale) ?: null);
+        if ($label !== null) {
+            return $label;
+        }
+
+        $fallback = locale_get_display_name($locale, $displayLocale);
+
+        return $fallback !== false ? $fallback : null;
     }
 }

@@ -6,8 +6,8 @@ use Closure;
 use Illuminate\Support\Facades\Facade;
 
 /**
- * @method static static defaultLocales(?array $locales = null)
- * @method static array getDefaultLocales()
+ * @method static static defaultLocales(?array<string> $locales = null)
+ * @method static array<string> getDefaultLocales()
  * @method static ?string getLocaleLabel(string $locale, ?string $displayLocale = null)
  * @method static static getLocaleLabelUsing(?Closure $callback)
  *
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Facade;
  */
 class FilamentTranslateField extends Facade
 {
-    protected static function getFacadeAccessor()
+    protected static function getFacadeAccessor(): string
     {
         return \SolutionForest\FilamentTranslateField\FilamentTranslateField::class;
     }

@@ -3,6 +3,8 @@
 namespace SolutionForest\FilamentTranslateField\Forms\Component;
 
 use Closure;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Field;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
@@ -12,6 +14,7 @@ use Filament\Schemas\Contracts\HasRenderHookScopes;
 use Filament\Schemas\Schema;
 use Filament\Support\Concerns\CanBeContained;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
 use SolutionForest\FilamentTranslateField\Facades\FilamentTranslateField;
 use SolutionForest\FilamentTranslateField\Forms\Component\Translate\Tab;
@@ -25,11 +28,20 @@ class Translate extends Component
 
     protected string $view = 'filament-translate-field::forms.components.translate';
 
-    protected null | Closure | array | Collection $locales = null;
+    /**
+     * @var array<string> | Collection<int, string> | Closure | null
+     */
+    protected array | Collection | Closure | null $locales = null;
 
-    protected null | Closure | array | Collection $exclude = [];
+    /**
+     * @var array<string> | Collection<int, string> | Closure
+     */
+    protected array | Collection | Closure $exclude = [];
 
-    protected null | Closure | array | Collection $localeLabels = null;
+    /**
+     * @var array<string, string> | Collection<string, string> | Closure | null
+     */
+    protected array | Collection | Closure | null $localeLabels = null;
 
     protected Closure | bool $hasPrefixLocaleLabel = false;
 
@@ -57,19 +69,33 @@ class Translate extends Component
      */
     protected array $endRenderHooks = [];
 
+    /**
+     * @param  array<Component | Action | ActionGroup | string | Htmlable>  $schema
+     */
     final public function __construct(array $schema = [])
     {
         $this->schema($schema);
     }
 
+    /**
+     * @param  array<Component | Action | ActionGroup | string | Htmlable>  $schema
+     */
     public static function make(array $schema = []): static
     {
         $static = app(static::class, ['schema' => $schema]);
+
+        if (! $static instanceof static) {
+            throw new \RuntimeException(static::class . ' could not be resolved from the container.');
+        }
+
         $static->configure();
 
         return $static;
     }
 
+    /**
+     * @param  array<string> | Collection<int, string> | Closure  $exclude
+     */
     public function exclude(Closure | array | Collection $exclude): static
     {
         $this->exclude = $exclude;
@@ -78,7 +104,7 @@ class Translate extends Component
     }
 
     /**
-     * @param  Closure|array<string>|Collection<string>  $locales
+     * @param  Closure | array<string> | Collection<int, string>  $locales
      */
     public function locales(Closure | array | Collection $locales): static
     {
@@ -87,6 +113,9 @@ class Translate extends Component
         return $this;
     }
 
+    /**
+     * @param  Closure | array<string, string> | Collection<string, string>  $labels
+     */
     public function localeLabels(Closure | array | Collection $labels): static
     {
         $this->localeLabels = $labels;
@@ -122,14 +151,33 @@ class Translate extends Component
         return $this;
     }
 
-    public function actions(null | Closure | array $actions): static
+    /**
+     * @param  array<int | string, Action | Closure> | null  $actions
+     */
+    public function actions(?array $actions): static
     {
-        $this->actions = $actions;
+        $registered = [];
+
+        foreach ($actions ?? [] as $name => $action) {
+            if ($action instanceof Action) {
+                $actionName = $action->getName();
+
+                if (is_string($actionName)) {
+                    $registered[$actionName] = $action;
+                }
+
+                continue;
+            }
+
+            $registered[is_string($name) ? $name : (string) $name] = $action;
+        }
+
+        $this->actions = $registered;
 
         return $this;
     }
 
-    public function activeTab(string | Closure $activeTab): static
+    public function activeTab(int | Closure $activeTab): static
     {
         $this->activeTab = $activeTab;
 
@@ -144,22 +192,57 @@ class Translate extends Component
     }
 
     /**
-     * @return array<string>|Collection<string>
+     * @return array<string> | Collection<int, string>
      */
     public function getLocales(): array | Collection
     {
-        return $this->evaluate($this->locales) ?? FilamentTranslateField::getDefaultLocales();
+        $locales = $this->evaluate($this->locales) ?? FilamentTranslateField::getDefaultLocales();
+
+        if ($locales instanceof Collection) {
+            return $locales
+                ->filter(fn (mixed $locale): bool => is_string($locale))
+                ->values();
+        }
+
+        if (! is_array($locales)) {
+            return [];
+        }
+
+        return array_values(array_filter($locales, 'is_string'));
     }
 
     /**
-     * @return array<string>|Collection<string>
+     * @return array<string, string>
      */
-    public function getLocaleLabels(): array | Collection
+    public function getLocaleLabels(): array
     {
-        return $this->evaluate($this->localeLabels)
-            ?? collect($this->getLocales())
-                ->map(fn ($locale) => FilamentTranslateField::getLocaleLabel($locale, $locale))
-                ->all();
+        $labels = $this->evaluate($this->localeLabels);
+
+        if ($labels instanceof Collection) {
+            $labels = $labels->all();
+        }
+
+        if (is_array($labels)) {
+            $normalized = [];
+
+            foreach ($labels as $locale => $label) {
+                $key = is_string($locale) ? $locale : (string) $locale;
+
+                if (is_string($label) && $label !== '') {
+                    $normalized[$key] = $label;
+                }
+            }
+
+            return $normalized;
+        }
+
+        $fallback = [];
+
+        foreach ($this->getLocales() as $locale) {
+            $fallback[$locale] = FilamentTranslateField::getLocaleLabel($locale, $locale) ?? $locale;
+        }
+
+        return $fallback;
     }
 
     public function getLocaleLabel(string $locale): string
@@ -170,9 +253,10 @@ class Translate extends Component
 
         $label = null;
 
-        if ($labels && is_array($labels)) {
-            $label = data_get($labels, $locale);
-        } elseif ($labels && is_string($labels)) {
+        if (is_array($labels)) {
+            $resolved = data_get($labels, $locale);
+            $label = is_string($resolved) && $resolved !== '' ? $resolved : null;
+        } elseif (is_string($labels) && $labels !== '') {
             $label = $labels;
         }
 
@@ -197,10 +281,12 @@ class Translate extends Component
 
     public function getFieldTranslatableLabel(Component $component, string $locale): ?string
     {
-        return $this->evaluate($this->fieldTranslatableLabel, [
+        $label = $this->evaluate($this->fieldTranslatableLabel, [
             'field' => $component,
             'locale' => $locale,
         ]);
+
+        return is_string($label) ? $label : null;
     }
 
     /**
@@ -208,16 +294,20 @@ class Translate extends Component
      */
     public function getChildComponentsByLocale(string $locale): array
     {
-        /** @var array<Component> */
-        return $this->evaluate($this->childComponents['default'] ?? [], [
+        $components = $this->evaluate($this->childComponents['default'] ?? [], [
             'locale' => $locale,
         ]) ?? [];
+
+        if (! is_array($components)) {
+            return [];
+        }
+
+        return array_values(array_filter($components, fn (mixed $component): bool => $component instanceof Component));
     }
 
     public function getActiveTab(): int
     {
         if ($this->isTabPersistedInQueryString()) {
-
             $queryStringTab = request()->query($this->getTabQueryStringKey());
 
             $tabs = collect($this->getChildSchemas())
@@ -225,8 +315,11 @@ class Translate extends Component
                 ->values();
 
             foreach ($tabs as $index => $tab) {
+                if (! $tab instanceof Tab) {
+                    continue;
+                }
 
-                if ($tab?->getId() !== $queryStringTab) {
+                if ($tab->getId() !== $queryStringTab) {
                     continue;
                 }
 
@@ -234,12 +327,16 @@ class Translate extends Component
             }
         }
 
-        return $this->evaluate($this->activeTab, ['locales' => $this->getLocales()]);
+        $activeTab = $this->evaluate($this->activeTab, ['locales' => $this->getLocales()]);
+
+        return is_int($activeTab) ? $activeTab : 1;
     }
 
     public function getTabQueryStringKey(): ?string
     {
-        return $this->evaluate($this->tabQueryStringKey);
+        $key = $this->evaluate($this->tabQueryStringKey);
+
+        return is_string($key) ? $key : null;
     }
 
     public function isTabPersistedInQueryString(): bool
@@ -265,13 +362,15 @@ class Translate extends Component
                         ->locale($locale)
                         ->schema(function () use ($locale) {
                             // Prepare actions for locale
-                            $actions = collect($this->getActions())
-                                ->map(fn ($action) => $this->prepareActionForLocale($action, $locale))
-                                ->all();
+                            $actions = array_map(
+                                fn (Action $action): Action => $this->prepareActionForLocale($action, $locale),
+                                $this->getActions(),
+                            );
 
-                            $components = collect($this->getChildComponentsByLocale($locale))
-                                ->map(fn ($component) => $this->prepareTranslateLocaleComponent($component, $locale))
-                                ->all();
+                            $components = array_map(
+                                fn (Component $component): Component => $this->prepareTranslateLocaleComponent($component, $locale),
+                                $this->getChildComponentsByLocale($locale),
+                            );
 
                             return collect($components)
                                 ->when(
@@ -293,7 +392,7 @@ class Translate extends Component
         return $containers;
     }
 
-    protected function prepareActionForLocale($action, string $locale)
+    protected function prepareActionForLocale(Action $action, string $locale): Action
     {
         $cloned = clone $action;
         $cloned->name("{$action->getName()}_{$locale}");
@@ -309,58 +408,64 @@ class Translate extends Component
     {
         $localeComponent = clone $component;
 
-        if ($localeComponent instanceof Field || method_exists($localeComponent, 'getName')) {
+        $hasName = $localeComponent instanceof Field || method_exists($localeComponent, 'getName');
 
-            $localeComponentName = $localeComponent->getName();
+        if ($hasName) {
+            $localeComponentName = $this->getComponentName($localeComponent);
 
-            if (filled($localeComponentName) && is_string($localeComponentName) && ! in_array($localeComponentName, $this->exclude)) {
+            if (filled($localeComponentName) && ! in_array($localeComponentName, $this->getExclude(), true)) {
                 if (method_exists($localeComponent, 'label')) {
                     $currentLabel = method_exists($component, 'getLabel') ? $component->getLabel() : null;
                     $localeComponent->label($this->getFieldTranslatableLabel($component, $locale) ?? $currentLabel);
                 }
 
                 $localeLabel = $this->getLocaleLabel($locale);
-                $performedLocaleLabel = $this->preformLocaleLabelUsing
-                    ? $this->evaluate($this->preformLocaleLabelUsing, [
-                        'locale' => $locale,
-                        'label' => $localeLabel,
-                    ])
-                    : null;
-                if (! $performedLocaleLabel) {
-                    $performedLocaleLabel = "({$localeLabel})";
-                }
+                $performedLocaleLabel = $this->resolvePerformedLocaleLabel($locale, $localeLabel);
+
                 if (method_exists($localeComponent, 'label')) {
                     if ($this->hasPrefixLocaleLabel($component, $locale)) {
-                        $existing = method_exists($localeComponent, 'getLabel') ? $localeComponent->getLabel() : '';
+                        $existing = $this->stringifyLabel(
+                            method_exists($localeComponent, 'getLabel') ? $localeComponent->getLabel() : ''
+                        );
                         $localeComponent->label("{$performedLocaleLabel} {$existing}");
                     }
                     if ($this->hasSuffixLocaleLabel($component, $locale)) {
-                        $existing = method_exists($localeComponent, 'getLabel') ? $localeComponent->getLabel() : '';
+                        $existing = $this->stringifyLabel(
+                            method_exists($localeComponent, 'getLabel') ? $localeComponent->getLabel() : ''
+                        );
                         $localeComponent->label("{$existing} {$performedLocaleLabel}");
                     }
                 }
 
-                // Spatie transltable field format
+                // Spatie translatable field format
                 if (method_exists($localeComponent, 'name')) {
                     $localeComponent->name($localeComponentName . '.' . $locale);
                 }
-                if (method_exists($localeComponent, 'statePath')) {
-                    $localeComponent->statePath($localeComponent->getName());
-                    $localeComponent->flushCachedAbsoluteStatePath();
-                }
+
+                $localeComponent->statePath($this->getComponentName($localeComponent) ?? ($localeComponentName . '.' . $locale));
+                $localeComponent->flushCachedAbsoluteStatePath();
             }
 
-        } else {
+            return $localeComponent;
+        }
 
-            $childComponents = $localeComponent->getDefaultChildComponents();
+        $childComponents = $localeComponent->getDefaultChildComponents();
 
-            if ($childComponents) {
-                $localeComponent->schema(
-                    collect($childComponents)
-                        ->map(fn ($childComponent) => $this->prepareTranslateLocaleComponent($childComponent, $locale))
-                        ->all()
-                );
-            }
+        if ($childComponents instanceof Schema) {
+            $childComponents = $childComponents->getComponents();
+        }
+
+        if ($childComponents !== []) {
+            $localeComponent->schema(
+                array_map(
+                    function (mixed $childComponent) use ($locale): mixed {
+                        return $childComponent instanceof Component
+                            ? $this->prepareTranslateLocaleComponent($childComponent, $locale)
+                            : $childComponent;
+                    },
+                    $childComponents,
+                )
+            );
         }
 
         return $localeComponent;
@@ -437,7 +542,9 @@ class Translate extends Component
 
     public function getLivewireProperty(): ?string
     {
-        return $this->evaluate($this->livewireProperty);
+        $property = $this->evaluate($this->livewireProperty);
+
+        return is_string($property) ? $property : null;
     }
 
     public function vertical(bool | Closure $condition = true): static
@@ -450,5 +557,66 @@ class Translate extends Component
     public function isVertical(): bool
     {
         return (bool) $this->evaluate($this->isVertical);
+    }
+
+    /**
+     * @return array<string>
+     */
+    protected function getExclude(): array
+    {
+        $exclude = $this->evaluate($this->exclude) ?? [];
+
+        if ($exclude instanceof Collection) {
+            $exclude = $exclude->all();
+        }
+
+        if (! is_array($exclude)) {
+            return [];
+        }
+
+        return array_values(array_filter($exclude, 'is_string'));
+    }
+
+    protected function getComponentName(Component $component): ?string
+    {
+        if ($component instanceof Field) {
+            return $component->getName();
+        }
+
+        if (method_exists($component, 'getName')) {
+            $name = $component->getName();
+
+            return is_string($name) ? $name : null;
+        }
+
+        return null;
+    }
+
+    protected function resolvePerformedLocaleLabel(string $locale, string $localeLabel): string
+    {
+        $performedLocaleLabel = null;
+
+        if ($this->preformLocaleLabelUsing) {
+            $resolved = $this->evaluate($this->preformLocaleLabelUsing, [
+                'locale' => $locale,
+                'label' => $localeLabel,
+            ]);
+            $performedLocaleLabel = is_string($resolved) ? $resolved : null;
+        }
+
+        if (! $performedLocaleLabel) {
+            return "({$localeLabel})";
+        }
+
+        return $performedLocaleLabel;
+    }
+
+    protected function stringifyLabel(mixed $label): string
+    {
+        if ($label instanceof Htmlable) {
+            return $label->toHtml();
+        }
+
+        return is_string($label) ? $label : '';
     }
 }

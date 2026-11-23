@@ -33,7 +33,7 @@ class FilamentTranslateFieldServiceProvider extends PackageServiceProvider
         Testable::mixin(new TestsFilamentTranslateField);
     }
 
-    protected function getAssetPackageName(): ?string
+    protected function getAssetPackageName(): string
     {
         return 'solution-forest/filament-translate-field';
     }
@@ -43,8 +43,13 @@ class FilamentTranslateFieldServiceProvider extends PackageServiceProvider
      */
     protected function getAssets(): array
     {
-        return collect([
-            Css::make('filament-translate-field-styles', __DIR__ . '/../resources/dist/filament-translate-fields.css'),
-        ])->filter(fn (Asset $asset) => file_exists($asset->getPath()))->values()->toArray();
+        $style = Css::make('filament-translate-field-styles', __DIR__ . '/../resources/dist/filament-translate-fields.css');
+        $path = $style->getPath();
+
+        if (! is_string($path) || ! file_exists($path)) {
+            return [];
+        }
+
+        return [$style];
     }
 }

@@ -2,14 +2,10 @@ includes:
     - ./vendor/larastan/larastan/extension.neon
 
 parameters:
-
-    level: 3
-
+    level: 10
     paths:
-        - ./src
-        - ./config
-
-    tmpDir: ./build/phpstan
-
+        - src
+        - config
+    tmpDir: build/phpstan
     checkOctaneCompatibility: true
     checkModelProperties: true

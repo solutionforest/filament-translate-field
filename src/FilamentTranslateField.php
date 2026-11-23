@@ -7,7 +7,7 @@ use Closure;
 class FilamentTranslateField
 {
     /**
-     * @var array<string>
+     * @var array<string>|null
      */
     protected ?array $defaultLocales = null;
 
@@ -28,7 +28,17 @@ class FilamentTranslateField
      */
     public function getDefaultLocales(): array
     {
-        return $this->defaultLocales ?? config('filament-translate-field.locales', []);
+        if ($this->defaultLocales !== null) {
+            return $this->defaultLocales;
+        }
+
+        $locales = config('filament-translate-field.locales', []);
+
+        if (! is_array($locales)) {
+            return [];
+        }
+
+        return array_values(array_filter($locales, 'is_string'));
     }
 
     public function getLocaleLabel(string $locale, ?string $displayLocale = null): ?string
@@ -38,10 +48,17 @@ class FilamentTranslateField
         $label = null;
 
         if ($callback = $this->getLocaleLabelUsing) {
-            $label = $callback($locale, $displayLocale);
+            $resolved = $callback($locale, $displayLocale);
+            $label = is_string($resolved) ? $resolved : null;
         }
 
-        return $label ?? (locale_get_display_name($locale, $displayLocale) ?: null);
+        if ($label !== null) {
+            return $label;
+        }
+
+        $fallback = locale_get_display_name($locale, $displayLocale);
+
+        return $fallback !== false ? $fallback : null;
     }
 
     public function getLocaleLabelUsing(?Closure $callback): static
