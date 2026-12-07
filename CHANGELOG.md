@@ -2,6 +2,11 @@
 
 All notable changes to `filament-translate-field` will be documented in this file.
 
+## 3.1.1 - 2026-12-07
+
+- fix: align translate tabs with Filament schemas 5.10.2+ Alpine API (#45, #44)
+- fix: pass locale to translate actions and space livewire-property panels (#41, #25, #31)
+
 ## 3.1.0 - 2026-10-29
 
 ### What's Changed
