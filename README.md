@@ -2,6 +2,11 @@
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/solution-forest/filament-translate-field.svg?style=flat-square)](https://packagist.org/packages/solution-forest/filament-translate-field)
 [![Total Downloads](https://img.shields.io/packagist/dt/solution-forest/filament-translate-field.svg?style=flat-square)](https://packagist.org/packages/solution-forest/filament-translate-field)
+[![Tests](https://github.com/solutionforest/filament-translate-field/actions/workflows/run-tests.yml/badge.svg?branch=3.x)](https://github.com/solutionforest/filament-translate-field/actions/workflows/run-tests.yml)
+[![PHPStan](https://github.com/solutionforest/filament-translate-field/actions/workflows/phpstan.yml/badge.svg?branch=3.x)](https://github.com/solutionforest/filament-translate-field/actions/workflows/phpstan.yml)
+[![PHP Version](https://img.shields.io/packagist/php-v/solution-forest/filament-translate-field.svg?style=flat-square)](https://packagist.org/packages/solution-forest/filament-translate-field)
+[![Filament](https://img.shields.io/badge/Filament-5.x-FDAE4B?style=flat-square)](https://filamentphp.com)
+[![License](https://img.shields.io/packagist/l/solution-forest/filament-translate-field.svg?style=flat-square)](https://github.com/solutionforest/filament-translate-field/blob/3.x/LICENSE.md)
 
 Filament Translate Field is a library for Filament CMS that simplifies managing multiple translatable fields in different languages.
 
