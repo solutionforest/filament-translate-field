@@ -2,6 +2,11 @@
 
 All notable changes to `filament-translate-field` will be documented in this file.
 
+## 2.2.1 - 2026-12-07
+
+- fix: require Filament ^4.17.5 — fixes RichEditor dot-notation names (#26) and a fatal in the tabs component on 4.15.2–4.17.4
+- test: RichEditor regression test; dev: allow orchestra/testbench ^10 (#48)
+
 ## 3.1.1 - 2026-12-07
 
 - fix: align translate tabs with Filament schemas 5.10.2+ Alpine API (#45, #44)
